@@ -1,0 +1,59 @@
+# Load necessary libraries
+library(ggplot2)
+library(cowplot)
+library(sf)
+library(biscale)
+library(readxl)
+library(dplyr)   # <- for left_join
+
+# Load Clinical Dataset
+Dataset <- read_excel("PATH/TO/Dataset.xlsx")   # <-- put your file path
+
+# Read Shapefile
+shapefile <- st_read("PATH/TO/shapefile.shp")   # <-- put your .shp path
+
+# Merge shapefile with data (preserve sf geometry)
+merged_data <- left_join(shapefile, Dataset, by = c("GEOID20" = "ZIPCode"))
+
+# Perform bivariate classification
+merged_data <- bi_class(
+  merged_data,
+  x = OutcomeVariable,
+  y = Predictor,
+  style = "quantile",
+  dim = 3
+)
+
+# Generate GIS Map
+map <- ggplot() +
+  geom_sf(data = merged_data, aes(fill = bi_class), color = "white", size = 0.1) +
+  bi_scale_fill(pal = "GrPink", dim = 3, na.value = "white") +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    panel.grid = element_blank(),
+    panel.border = element_blank(),
+    axis.text = element_blank(),
+    axis.ticks = element_blank(),
+    axis.title = element_blank()
+  )
+print(map)
+
+# Generate GIS Legend
+legend <- bi_legend(
+  pal = "GrPink",
+  dim = 3,
+  xlab = "Predictor Variable",
+  ylab = "Outcome Variable",
+  size = 15
+)
+
+legend1 <- ggdraw() +
+  draw_plot(legend, 0, 0, 1, 1) +
+  theme(axis.text = element_text(size = 15))
+print(legend1)
+
+# OLS Regressions
+reg1 <- lm(OutcomeVariable ~ Predictor, data = merged_data |> st_drop_geometry())
+summary(reg1)
+confint(reg1)
